@@ -5,6 +5,7 @@ import (
 	"io/ioutil"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jdx/go-netrc"
@@ -162,6 +163,47 @@ func (s *NetrcSuite) TestPermissive(c *C) {
 	c.Check(f.Machine("m").Get("password"), Equals, "p")
 	body, _ := ioutil.ReadFile(f.Path)
 	c.Check(f.Render(), Equals, string(body))
+}
+
+func (s *NetrcSuite) TestCommentLines(c *C) {
+	f, err := netrc.Parse("./examples/comments.netrc")
+	c.Assert(err, IsNil)
+	c.Check(f.Machine("m").Get("login"), Equals, "l")
+	c.Check(f.Machine("m").Get("password"), Equals, "p")
+	c.Check(f.Machine("n").Get("login"), Equals, "ln")
+	c.Check(f.Machine("n").Get("password"), Equals, "pn")
+	body, _ := ioutil.ReadFile(f.Path)
+	c.Check(f.Render(), Equals, string(body))
+}
+
+func (s *NetrcSuite) TestSetWithCommentLines(c *C) {
+	f, err := netrc.Parse("./examples/comments.netrc")
+	c.Assert(err, IsNil)
+	f.Machine("m").Set("password", "newpw")
+	c.Check(f.Machine("m").Get("password"), Equals, "newpw")
+	rendered := f.Render()
+	c.Check(rendered, Equals, "# top of file comment\nmachine m\n  # comment before any property\n  login l\n  # comment between properties\n  password newpw\nmachine n\n  login ln\n  # comment between properties\n  password pn\n")
+	c.Check(strings.Count(rendered, "password"), Equals, 2)
+	c.Check(strings.Count(rendered, "password newpw"), Equals, 1)
+}
+
+func (s *NetrcSuite) TestTrailingCommentSet(c *C) {
+	f, err := netrc.Parse("./examples/login.netrc")
+	c.Assert(err, IsNil)
+	f.Machine("api.heroku.com").Set("login", "newuser")
+	c.Check(f.Machine("api.heroku.com").Get("login"), Equals, "newuser")
+	c.Check(strings.Contains(f.Render(), "# this is my username"), Equals, true)
+}
+
+func (s *NetrcSuite) TestSetHashLeadingValue(c *C) {
+	f, err := netrc.Parse("./examples/login.netrc")
+	c.Assert(err, IsNil)
+	m := f.Machine("api.heroku.com")
+	m.Set("password", "#secret")
+	c.Check(m.Get("password"), Equals, "#secret")
+	m.Set("password", "#another")
+	c.Check(m.Get("password"), Equals, "#another")
+	c.Check(strings.Count(f.Render(), "password"), Equals, 1)
 }
 
 func (s *NetrcSuite) TestParseString(c *C) {
